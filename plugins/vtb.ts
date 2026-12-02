@@ -263,15 +263,17 @@ export const createVtbPlugin = ({
 
         if (type === "atall") {
           const enabled = atAllAction === "enable";
+          const atAllLabel = atAllType === "dynamic" ? "动态" : "开播";
+          const atAllSubscriptionType = atAllType === "dynamic" ? "dynamic" : "live";
           const result = atAllType === "dynamic"
             ? await setDynamicAtAllStreamer(message.groupId, streamerName, enabled)
             : await setAtAllStreamer(message.groupId, streamerName, enabled);
           if (!result.subscribed) {
-          await reply(`${streamerName} 还没开启直播提醒，请先发送 miz vtb subscribe live ${streamerName}。`);
+            await reply(`${streamerName} 还没开启${atAllLabel}提醒，请先发送 miz vtb subscribe ${atAllSubscriptionType} ${streamerName}。`);
             return;
           }
           if (!result.changed) {
-            await reply(`${streamerName} 的开播 @全体提醒已经${enabled ? "开启" : "关闭"}啦。`);
+            await reply(`${streamerName} 的${atAllLabel} @全体提醒已经${enabled ? "开启" : "关闭"}啦。`);
             return;
           }
           logger.info("plugin", "vtb group at-all setting updated", {
@@ -283,7 +285,7 @@ export const createVtbPlugin = ({
             groupId: message.groupId,
             subscriptions: (await loadCurrentConfig()).vtb.subscriptions,
           });
-          await reply(`已${enabled ? "开启" : "关闭"} ${streamerName} 的开播 @全体提醒～`);
+          await reply(`已${enabled ? "开启" : "关闭"} ${streamerName} 的${atAllLabel} @全体提醒～`);
           return;
         }
 

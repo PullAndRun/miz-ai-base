@@ -231,7 +231,7 @@ describe("VTB subscription commands", () => {
     } as never);
 
     expect(calls).toEqual([[100, "主播甲", true]]);
-    expect(replyText).toContain("已开启 主播甲");
+    expect(replyText).toBe("已开启 主播甲 的开播 @全体提醒～");
   });
 
   test("dynamic subscription can be added for a subscribed streamer", async () => {
@@ -320,6 +320,7 @@ describe("VTB subscription commands", () => {
   test("typed atall command toggles dynamic @all independently", async () => {
     const config = createConfig([{ groupId: 100, streamers: ["主播甲"] }]);
     const calls: unknown[][] = [];
+    let replyText = "";
     const plugin = createVtbPlugin({
       setDynamicAtAllStreamer: async (...args) => {
         calls.push(args);
@@ -333,10 +334,13 @@ describe("VTB subscription commands", () => {
       config,
       message: adminMessage,
       logger: { info: () => undefined },
-      reply: async () => undefined,
+      reply: async (message: unknown) => {
+        replyText = String(message);
+      },
     } as never);
 
     expect(calls).toEqual([[100, "主播甲", true]]);
+    expect(replyText).toBe("已开启 主播甲 的动态 @全体提醒～");
   });
 
   test("publishes the latest subscriptions after a successful subscribe", async () => {
