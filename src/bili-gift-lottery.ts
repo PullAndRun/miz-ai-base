@@ -265,6 +265,19 @@ export type BiliGiftLotteryLeaderboardOptions = Readonly<{
   commandPrefix?: string;
 }>;
 
+/** 只简写榜单上的数字。截去多余的小数位，避免把未达门槛的金额显示成已达标。 */
+export const formatBiliGiftLotteryLeaderboardCoins = (coins: number): string => {
+  if (coins < 10_000) {
+    return `${coins} 迷币`;
+  }
+
+  const unit = coins >= 100_000_000 ? "亿" : "万";
+  const hundredth = unit === "亿" ? 1_000_000 : 100;
+  const value = Math.floor(coins / hundredth) / 100;
+  const approximate = coins % hundredth === 0 ? "" : "≈";
+  return `${approximate}${value}${unit} 迷币`;
+};
+
 /** 迷币榜：纯文本榜单，不 at 人，按顺序列出群昵称与迷币。 */
 export const createBiliGiftLotteryLeaderboardMessage = (
   entries: readonly BiliGiftLotteryLeaderboardEntry[],
@@ -273,7 +286,7 @@ export const createBiliGiftLotteryLeaderboardMessage = (
   const prefix = options.commandPrefix ?? "miz";
   const top = entries.slice(0, BILI_GIFT_LOTTERY_LEADERBOARD_SIZE);
   if (top.length === 0) {
-    return "🏆 本群迷币榜\n\n本群还没有人抽过奖，第一个发 " + prefix + " 抽奖 的就是榜一～";
+    return `🏆 本群迷币榜\n\n本群还没有人抽过奖，第一个发 ${prefix}抽奖 的就是榜一～`;
   }
 
   return [
@@ -282,7 +295,7 @@ export const createBiliGiftLotteryLeaderboardMessage = (
     ...top.map((entry, index) => {
       const medal = LEADERBOARD_MEDALS[index] ?? (index + 1) + ".";
       const label = entry.name?.trim() || entry.userId;
-      return medal + " " + label + " · " + entry.coins + " 迷币";
+      return `${medal} ${label} · ${formatBiliGiftLotteryLeaderboardCoins(entry.coins)}`;
     }),
   ].join("\n");
 };

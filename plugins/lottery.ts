@@ -18,6 +18,7 @@ import {
   drawBiliGiftLottery,
   formatBiliGiftLotteryCard,
   formatBiliGiftLotteryHistorySummary,
+  formatBiliGiftLotteryLeaderboardCoins,
   formatBiliGiftLotteryStars,
 } from "@/bili-gift-lottery";
 import {
@@ -69,9 +70,8 @@ export const createUnknownDeliveryMessage = (giftName: string, coins: number, to
 
 export const createBiliGiftLotteryUsage = (commandPrefix: string) => [
   "🎰 迷子的小游戏，每天可以抽一次：",
-  `用法：${commandPrefix} 抽奖`,
-  `查询：${commandPrefix} 抽奖查询`,
-  `看榜：${commandPrefix} 抽奖 榜单`,
+  `每日抽奖：${commandPrefix}抽奖`,
+  `查看本群榜单：${commandPrefix}抽奖榜单`,
   "从 B 站直播付费礼物里随机抽一款，抽中什么全看运气～",
 ].join("\n");
 
@@ -258,7 +258,7 @@ export const handleBiliGiftLotteryLeaderboard = async ({
   userId: string;
 }) => {
   if (!isGroupChat) {
-    await reply("迷币榜是按群统计的，回群里发 " + commandPrefix + " 抽奖 榜单 就能看到啦～");
+    await reply(`迷币榜是按群统计的，回群里发 ${commandPrefix}抽奖榜单 就能看到啦～`);
     return;
   }
 
@@ -279,9 +279,9 @@ export const handleBiliGiftLotteryLeaderboard = async ({
   let text = createBiliGiftLotteryLeaderboardMessage(namedEntries, { commandPrefix });
   if (entries.length > 0) {
     if (!viewer) {
-      text += "\n\n你还没有迷币，发一次 " + commandPrefix + " 抽奖 就能上榜～";
+      text += `\n\n你还没有迷币，发 ${commandPrefix}抽奖 就能开始积累～`;
     } else if (!entries.some((entry) => entry.userId === userId)) {
-      text += "\n\n你的排名：第 " + viewer.rank + " 名 · " + viewer.coins + " 迷币";
+      text += `\n\n你的排名：第 ${viewer.rank} 名 · ${formatBiliGiftLotteryLeaderboardCoins(viewer.coins)}`;
     }
   }
   await reply(text);
@@ -298,7 +298,7 @@ export const handleBiliGiftLotteryCommand = async ({
 }: BiliGiftLotteryContext, options: BiliGiftLotteryCommandOptions = {}) => {
   const request = parseBiliGiftLotteryArguments(args);
   if (request === undefined) {
-    await reply(`${createBiliGiftLotteryUsage(commandPrefix)}\n抽奖指令后面支持「查询」和「榜单」。`);
+    await reply(createBiliGiftLotteryUsage(commandPrefix));
     return;
   }
 
@@ -511,8 +511,8 @@ const lotteryPlugin: MizPlugin = {
   commands: ["lottery", "抽奖"],
   description: [
     "迷子的小游戏：从 B 站直播付费礼物里抽一款，连展示效果一起发出来。",
-    "用法：miz 抽奖，查询：miz 抽奖查询，看榜：miz 抽奖 榜单",
-    "查询会把自己的最近 10 天抽奖记录放在一条合并消息里，展示礼物和对应迷币价值。",
+    "每日抽奖 miz抽奖 · 本群榜单 miz抽奖榜单",
+    "榜单金额自动用万、亿简写，名次按实际迷币计算。",
     "每个群每人每天只能抽一次，抽到的礼物按价值折算成迷币，入账到抽奖人头上。",
     "礼物按价值分四档：⭐ 稀有 / ✨ 史诗 / 💎 传说 / 👑 神话，越贵越难抽到；免费礼物不参与。",
     "1 迷币只对应 B 站明码标价 1 电池的礼物，不会作为其他价格的兜底。",

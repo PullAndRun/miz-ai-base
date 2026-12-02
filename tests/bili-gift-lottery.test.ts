@@ -9,6 +9,7 @@ import {
   createBiliGiftLotteryLeaderboardMessage,
   drawBiliGiftLottery,
   formatBiliGiftLotteryCard,
+  formatBiliGiftLotteryLeaderboardCoins,
   getBiliGiftLotteryCoins,
   getBiliGiftRarity,
 } from "@/bili-gift-lottery";
@@ -18,6 +19,7 @@ import {
   type GiftLotteryDrawStore,
   type GiftLotteryHistoryDraw,
 } from "@/gift-lottery-draws";
+import { findPluginCommand, parseCommandText } from "@/plugin-command";
 import lotteryPlugin, {
   handleBiliGiftLotteryCommand,
   parseBiliGiftLotteryArguments,
@@ -375,12 +377,11 @@ describe("Bilibili gift lottery", () => {
     })).toBeUndefined();
   });
 
-  test("describes the mini game, query, leaderboard and the daily limit", () => {
+  test("promotes daily draws and the leaderboard in help", () => {
     expect(lotteryPlugin.name).toBe("lottery");
     expect(lotteryPlugin.commands).toEqual(["lottery", "抽奖"]);
     expect(lotteryPlugin.description).toContain("迷子的小游戏");
-    expect(lotteryPlugin.description).toContain("miz 抽奖查询");
-    expect(lotteryPlugin.description).toContain("miz 抽奖 榜单");
+    expect(lotteryPlugin.description).toContain("每日抽奖 miz抽奖 · 本群榜单 miz抽奖榜单");
     expect(lotteryPlugin.description).toContain("每个群每人每天只能抽一次");
     expect(lotteryPlugin.description).toContain("迷币");
     expect(lotteryPlugin.description).toContain("免费礼物不参与");
@@ -447,6 +448,18 @@ describe("Bilibili gift lottery", () => {
     expect(message).toContain("miz 抽奖");
   });
 
+  test.each([
+    [9_999, "9999 迷币"],
+    [10_000, "1万 迷币"],
+    [123_400, "12.34万 迷币"],
+    [123_456, "≈12.34万 迷币"],
+    [99_999_999, "≈9999.99万 迷币"],
+    [100_000_000, "1亿 迷币"],
+    [2_147_483_647, "≈21.47亿 迷币"],
+  ])("displays %i coins as %s without overstating the amount", (coins, expected) => {
+    expect(formatBiliGiftLotteryLeaderboardCoins(coins)).toBe(expected);
+  });
+
   test("renders the mi coin leaderboard as plain text", () => {
     const message = createBiliGiftLotteryLeaderboardMessage([
       { userId: "1001", coins: 12_000 },
@@ -457,7 +470,7 @@ describe("Bilibili gift lottery", () => {
 
     expect(typeof message).toBe("string");
     expect(message).toContain("🏆 本群迷币榜 · 前 10 名");
-    expect(message).toContain("🥇 1001 · 12000 迷币");
+    expect(message).toContain("🥇 1001 · 1.2万 迷币");
     expect(message).toContain("🥈 1002 · 8000 迷币");
     expect(message).toContain("🥉 1003 · 6000 迷币");
     expect(message).toContain("4. 1004 · 500 迷币");
@@ -484,7 +497,7 @@ describe("Bilibili gift lottery", () => {
 
     const empty = createBiliGiftLotteryLeaderboardMessage([], { commandPrefix: "迷子" });
     expect(empty).toContain("本群还没有人抽过奖");
-    expect(empty).toContain("迷子 抽奖");
+    expect(empty).toContain("迷子抽奖");
   });
 
   test("formats the local draw date", () => {
@@ -979,8 +992,8 @@ describe("lottery plugin", () => {
     const { store } = createMemoryStore();
     await runLottery("十连", { store });
 
-    expect(String(replies[0])).toContain("用法：miz 抽奖");
-    expect(String(replies[0])).toContain("支持「查询」和「榜单」");
+    expect(String(replies[0])).toContain("每日抽奖：miz抽奖");
+    expect(String(replies[0])).toContain("查看本群榜单：miz抽奖榜单");
     expect(forwards).toEqual([]);
   });
 
@@ -993,13 +1006,24 @@ describe("lottery plugin", () => {
 
     const text = String(replies[0]);
     expect(text).toContain("🏆 本群迷币榜 · 前 10 名");
-    expect(text).toContain("🥇 1 · 12000 迷币");
+    expect(text).toContain("🥇 1 · 1.2万 迷币");
     expect(text).toContain("🥈 2 · 8000 迷币");
     expect(text).toContain("🥉 3 · 500 迷币");
     expect(text).not.toContain("@");
     // 自己就在榜上，就不再重复报排名。
     expect(text).not.toContain("你的排名");
     expect(forwards).toEqual([]);
+  });
+
+  test("ranks by exact balances when displayed amounts match", async () => {
+    const { balances, records, store } = createMemoryStore();
+    balances.set("100:1", 123_401);
+    balances.set("100:2", 123_499);
+    await runLottery("榜单", { userId: "2", store });
+
+    expect(String(replies[0])).toContain("🥇 2 · ≈12.34万 迷币\n🥈 1 · ≈12.34万 迷币");
+    expect([...balances.values()]).toEqual([123_401, 123_499]);
+    expect(records.size).toBe(0);
   });
 
   test("shows group nicknames instead of QQ numbers", async () => {
@@ -1016,7 +1040,7 @@ describe("lottery plugin", () => {
     });
 
     const text = String(replies[0]);
-    expect(text).toContain("🥇 群友1 · 12000 迷币");
+    expect(text).toContain("🥇 群友1 · 1.2万 迷币");
     // 昵称取不到时退回 QQ 号。
     expect(text).toContain("🥈 2 · 8000 迷币");
     expect(text).toContain("🥉 群友3 · 500 迷币");
@@ -1042,12 +1066,12 @@ describe("lottery plugin", () => {
   test("appends the viewer rank when outside the top ten", async () => {
     const { balances, store } = createMemoryStore();
     for (let index = 0; index < 12; index += 1) {
-      balances.set("100:" + (100 + index), 1_000 - index);
+      balances.set("100:" + (100 + index), 200_000 - index);
     }
-    balances.set("100:999", 5);
+    balances.set("100:999", 123_456);
     await runLottery("榜单", { userId: "999", store });
 
-    expect(String(replies[0])).toContain("你的排名：第 13 名 · 5 迷币");
+    expect(String(replies[0])).toContain("你的排名：第 13 名 · ≈12.34万 迷币");
   });
 
   test("invites members without coins to join the leaderboard", async () => {
@@ -1063,7 +1087,7 @@ describe("lottery plugin", () => {
     await runLottery("榜单", { store });
 
     expect(String(replies[0])).toContain("本群还没有人抽过奖");
-    expect(String(replies[0])).toContain("miz 抽奖");
+    expect(String(replies[0])).toContain("miz抽奖");
   });
 
   test("shows the leaderboard through the English command", async () => {
@@ -1083,11 +1107,18 @@ describe("lottery plugin", () => {
     expect(String(replies[0])).toContain("迷币榜是按群统计的");
   });
 
-  test("does not spend the daily draw on the leaderboard", async () => {
+  test("runs the compact commands without spending the daily draw on the leaderboard", async () => {
     const { records, store } = createMemoryStore();
-    await runLottery("榜单", { store });
-    await runLottery("", { random: createSequenceRandom([0.95, 0]), store });
+    const commands = lotteryPlugin.commands;
+    for (const [text, args] of [["miz抽奖榜单", "榜单"], ["miz抽奖", ""]] as const) {
+      const commandText = parseCommandText(text, "miz", commands);
+      expect(commandText).toBeDefined();
+      const command = findPluginCommand(commandText!, commands);
+      expect(command).toMatchObject({ name: "抽奖", args });
+      await runLottery(command!.args, { random: createSequenceRandom([0.95, 0]), store });
+    }
 
+    expect(String(replies[0])).toContain("本群还没有人抽过奖");
     expect(records.size).toBe(1);
     expect(forwards).toHaveLength(1);
   });
