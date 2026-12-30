@@ -42,10 +42,7 @@ const runGiftCommands = async (commands: readonly Command[]) => {
   const manager = createVtbLiveEventManager(settings, repository, logger);
   let openTimeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    globalThis.fetch = Object.assign(
-      async () => Response.json({ code: 0, data: { token: "fixture-token" } }),
-      { preconnect: originalFetch.preconnect },
-    );
+    globalThis.fetch = (async () => Response.json({ code: 0, data: { token: "fixture-token" } })) as typeof fetch;
     globalThis.WebSocket = TestWebSocket as unknown as typeof WebSocket;
     openTimeout = setTimeout(() => opened.reject(new Error("fixture connection did not open")), 1_500);
     manager.start("123", "主播", "987", new Date("2026-12-30T10:00:00Z"));

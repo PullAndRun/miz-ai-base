@@ -36,7 +36,7 @@ const runCommand = (command: readonly string[]): DockerCommandResult => {
     env: { ...process.env, NO_COLOR: "1" },
   });
   return {
-    exitCode: result.exitCode ?? 1,
+    exitCode: result.exitCode,
     stdout: result.stdout.toString(),
     stderr: result.stderr.toString(),
   };
