@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   createLastGroupMessageTracker,
+  createGroupSendPermissionChecker,
   createGroupMessageUnavailableError,
   getSelfGroupMessageIdsFromHistory,
   pickGroupMemberDisplayName,
@@ -162,6 +163,24 @@ describe("last bot group message tracking", () => {
 
 
 describe("group send permission", () => {
+  test.each([
+    [0, "group card text contains binary control characters", true],
+    [-1, "group card text contains binary control characters", false],
+    [undefined, "group card text contains binary control characters", false],
+    [0, "member lookup timed out", false],
+  ] as const)("handles whole-group mute %s and member lookup error %s", async (wholeBan, message, allowed) => {
+    const error = Object.assign(new Error(message), { name: "SnowLumaApiError" });
+    const checker = createGroupSendPermissionChecker({
+      async callApi<T>(action: string): Promise<T> {
+        if (action === "get_login_info") return { user_id: 456 } as T;
+        if (action === "get_group_info") return { group_all_shut: wholeBan } as T;
+        if (action === "get_group_member_info") throw error;
+        throw new Error(`unexpected API: ${action}`);
+      },
+    }, { warn: () => {} });
+    expect(await checker(123)).toBe(allowed);
+  });
+
   test("identifies a muted or unavailable group message error", () => {
     expect(isGroupMessageUnavailableError(createGroupMessageUnavailableError(123))).toBeTrue();
     expect(isGroupMessageUnavailableError(new Error("other failure"))).toBeFalse();

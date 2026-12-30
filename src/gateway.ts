@@ -655,7 +655,7 @@ const createMessageDeduplicator = () => {
 };
 
 const callApiWithoutRetry = <T>(
-  client: SnowLumaGatewayClient,
+  client: Pick<SnowLumaGatewayClient, "callApi">,
   method: string,
   params: Record<string, unknown>,
   timeoutMs?: number,
@@ -786,7 +786,10 @@ const getDisplayName = (value: unknown, keys: readonly string[], seen = new Set<
   return getDisplayName(record.data, keys, seen);
 };
 
-const createGroupSendPermissionChecker = (client: SnowLumaGatewayClient, logger: Logger) => {
+export const createGroupSendPermissionChecker = (
+  client: Pick<SnowLumaGatewayClient, "callApi">,
+  logger: Pick<Logger, "warn">,
+) => {
   let selfId: Promise<string | undefined> | undefined;
   let permissionCache = createExpiringCache<string, boolean>(MAX_GROUP_PERMISSION_CACHE_ENTRIES);
   const inFlightChecks = new Map<string, Promise<boolean>>();
@@ -829,7 +832,7 @@ const createGroupSendPermissionChecker = (client: SnowLumaGatewayClient, logger:
         return false;
       }
 
-      const [groupInfo, memberInfo] = await Promise.all([
+      const [groupInfo, memberResult] = await Promise.all([
         callApiWithoutRetry<unknown>(
           client,
           "get_group_info",
@@ -841,9 +844,24 @@ const createGroupSendPermissionChecker = (client: SnowLumaGatewayClient, logger:
           "get_group_member_info",
           { group_id: groupId, user_id: botId, no_cache: true },
           GROUP_PERMISSION_CHECK_TIMEOUT_MS,
+        ).then(
+          (info) => ({ ok: true as const, info }),
+          (error: unknown) => ({ ok: false as const, error }),
         ),
       ]);
-      const allowed = getGroupSendPermission(groupInfo, memberInfo).allowed;
+      if (!memberResult.ok) {
+        const { error } = memberResult;
+        if (error instanceof Error
+          && error.name === "SnowLumaApiError"
+          && error.message === "group card text contains binary control characters"
+          && getGroupSendPermission(groupInfo, undefined).wholeBan === false) {
+          // This is a member-data decoding error. The send API still enforces QQ permissions.
+          logger.warn("gateway", "group send delegated to SnowLuma after member card lookup failed", { groupId });
+          return true;
+        }
+        throw error;
+      }
+      const allowed = getGroupSendPermission(groupInfo, memberResult.info).allowed;
       permissionCache = writeExpiringCache(permissionCache, key, allowed, GROUP_PERMISSION_CACHE_MS, Date.now());
       return allowed;
     } catch (error) {

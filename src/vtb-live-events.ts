@@ -375,10 +375,17 @@ export const createVtbLiveEventManager = (
         roleName = normalizeGuardRoleName(data.role_name ?? data.roleName)
           ?? normalizeGuardRoleName(data.guard_level ?? data.guardLevel)
           ?? normalizeGuardRoleName(data.gift_name ?? data.giftName);
-      } else if (commandName === "SEND_GIFT" || commandName === "SEND_GIFT_V2" || commandName === "COMBO_SEND") {
+      } else if (commandName === "SEND_GIFT" || commandName === "SEND_GIFT_V2") {
+        // COMBO_SEND is a cumulative progress message, not another purchase.
+        // total_coin is the paid total (including discounts or blind-box cost),
+        // while price can be the face value of a reward even when nothing was paid.
+        const paid = data.total_coin ?? data.totalCoin;
+        if (text(data.coin_type ?? data.coinType).toLowerCase() !== "gold" ||
+            (typeof paid !== "number" && typeof paid !== "string")) continue;
+        amount = finiteNumber(paid);
+        if (!Number.isSafeInteger(amount) || amount <= 0) continue;
         kind = "gift";
-        count = finiteNumber(data.num ?? data.combo_num ?? data.combo_num_total, 1) || 1;
-        amount = finiteNumber(data.total_coin ?? data.combo_total_coin) || finiteNumber(data.price) * count;
+        count = finiteNumber(data.num, 1) || 1;
         itemName = text(data.gift_name ?? data.giftName ?? data.original_gift_name ?? data.originalGiftName) || undefined;
       } else if (commandName === "SUPER_CHAT_MESSAGE" || commandName === "SUPER_CHAT_MESSAGE_JPN") {
         kind = "super-chat";
